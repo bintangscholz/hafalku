@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%83%8F%3C/text%3E%3C/svg%3E" />
+<title>HafalKu — Flashcard ala Anki</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#eef2f8; --surface:#ffffff; --surface2:#f6f8fc; --ink:#16233a; --muted:#5b6b84;
+    --line:#dde5f0; --brand:#2456d6; --brand-ink:#ffffff; --brand-soft:#e3ebff;
+    --new:#2456d6; --learn:#d97706; --due:#15803d;
+    --again:#dc2626; --hard:#ea580c; --good:#16a34a; --easy:#2563eb;
+    --shadow:0 10px 30px rgba(22,35,58,.10); --radius:18px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1420; --surface:#16202f; --surface2:#1b2839; --ink:#e8eef7; --muted:#9db0c7;
+      --line:#28374d; --brand:#4f7df0; --brand-soft:#1d2f52;
+      --new:#7aa2ff; --learn:#fbbf24; --due:#4ade80;
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button,input:not([type="checkbox"],[type="radio"]),select{min-height:2.5rem}
+  .wrap{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:1.55rem;margin:4px 0 2px;letter-spacing:-.02em}
+  h2{font-size:1.15rem;margin:0}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:.95rem;line-height:1.5}
+  .hidden{display:none!important}
+
+  /* Statistik */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 12px;text-align:center;box-shadow:var(--shadow)}
+  .stat .num{font-size:1.7rem;font-weight:800;line-height:1.1}
+  .stat .lbl{color:var(--muted);font-size:.8rem;font-weight:600;margin-top:2px}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .toolbar .group{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{
+    display:inline-flex;align-items:center;gap:7px;justify-content:center;
+    border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:12px;padding:9px 16px;font-weight:700;font-size:.92rem;min-height:44px;
+    transition:transform .08s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+  .btn.danger{background:transparent;border-color:var(--again);color:var(--again)}
+  .btn.small{padding:6px 12px;min-height:38px;font-size:.85rem;border-radius:10px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--brand-soft);outline-offset:1px}
+
+  /* Daftar deck */
+  .deck-list{display:flex;flex-direction:column;gap:12px}
+  .deck{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;
+  }
+  .deck-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .deck-name{font-weight:800;font-size:1.12rem;line-height:1.3;word-break:break-word}
+  .deck-total{color:var(--muted);font-size:.85rem;margin-top:2px}
+  .counts{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;
+    font-size:.82rem;font-weight:700;background:var(--surface2);border:1px solid var(--line);
+  }
+  .chip .dot{width:9px;height:9px;border-radius:50%}
+  .chip.new .dot{background:var(--new)} .chip.new{color:var(--new)}
+  .chip.learn .dot{background:var(--learn)} .chip.learn{color:var(--learn)}
+  .chip.due .dot{background:var(--due)} .chip.due{color:var(--due)}
+  .deck-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .deck-actions .btn.primary{flex:1;min-width:150px}
+  .empty{
+    background:var(--surface);border:1.5px dashed var(--line);border-radius:var(--radius);
+    padding:36px 20px;text-align:center;color:var(--muted);line-height:1.6;
+  }
+
+  /* Detail deck */
+  .back-link{background:none;border:none;color:var(--brand);font-weight:700;padding:8px 4px;min-height:40px;font-size:.95rem}
+  .search-row{margin:14px 0}
+  .search-row input{
+    width:100%;padding:12px 16px;border:1.5px solid var(--line);border-radius:14px;
+    background:var(--surface);font-size:1rem;
+  }
+  .card-list{display:flex;flex-direction:column;gap:10px}
+  .card-row{
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px;
+    display:flex;gap:12px;align-items:flex-start;
+  }
+  .card-row .texts{flex:1;min-width:0}
+  .card-row .front{font-weight:700;word-break:break-word;white-space:pre-wrap}
+  .card-row .back{color:var(--muted);font-size:.9rem;margin-top:3px;word-break:break-word;white-space:pre-wrap;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .card-row .meta{margin-top:7px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .badge{font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 9px;background:var(--surface2);border:1px solid var(--line)}
+  .badge.new{color:var(--new)} .badge.learning{color:var(--learn)} .badge.review{color:var(--due)}
+  .due-txt{font-size:.78rem;color:var(--muted)}
+  .row-actions{display:flex;flex-direction:column;gap:6px}
+  .icon-btn{
+    border:1px solid var(--line);background:var(--surface2);border-radius:10px;
+    min-width:40px;min-height:40px;padding:6px 10px;font-size:.82rem;font-weight:700;
+  }
+  .icon-btn.del{color:var(--again)}
+
+  /* Mode belajar */
+  .study-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .study-deck{font-weight:800;word-break:break-word}
+  .progress-track{height:10px;background:var(--line);border-radius:999px;overflow:hidden;margin-bottom:8px}
+  .progress-fill{height:100%;background:var(--brand);border-radius:999px;transition:width .35s ease;width:0}
+  .progress-txt{color:var(--muted);font-size:.88rem;font-weight:600;margin-bottom:16px}
+  .flip-scene{perspective:1400px;margin-bottom:18px}
+  .flip-card{
+    position:relative;width:100%;min-height:340px;cursor:pointer;
+    transform-style:preserve-3d;transition:transform .55s cubic-bezier(.4,.1,.2,1);
+  }
+  @media (prefers-reduced-motion: reduce){ .flip-card{transition:none} }
+  .flip-card.flipped{transform:rotateY(180deg)}
+  .face{
+    position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:30px 24px;text-align:center;overflow-y:auto;
+  }
+  .face.back-face{transform:rotateY(180deg)}
+  .face .side-lbl{font-size:.75rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+  .face .content{font-size:1.6rem;font-weight:700;line-height:1.45;word-break:break-word;white-space:pre-wrap;max-width:100%}
+  .face .content.long{font-size:1.18rem;font-weight:600}
+  .face .hint{margin-top:20px;color:var(--muted);font-size:.85rem}
+  .arabic{font-family:"Amiri",serif;font-size:1.55em;line-height:1.9}
+  .show-btn{width:100%;padding:16px;font-size:1.05rem;border-radius:16px}
+  .ratings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .rate{
+    border:none;border-radius:16px;padding:14px 4px;color:#fff;font-weight:800;font-size:1rem;
+    display:flex;flex-direction:column;gap:3px;align-items:center;min-height:72px;justify-content:center;
+    transition:transform .08s ease,filter .15s ease;
+  }
+  .rate:active{transform:scale(.96)}
+  .rate:hover{filter:brightness(1.08)}
+  .rate .interval{font-size:.78rem;font-weight:600;opacity:.92}
+  .rate.again{background:var(--again)} .rate.hard{background:var(--hard)}
+  .rate.good{background:var(--good)} .rate.easy{background:var(--easy)}
+  .keys-hint{text-align:center;color:var(--muted);font-size:.8rem;margin-top:12px}
+  @media (max-width:480px){
+    .ratings{grid-template-columns:repeat(2,1fr)}
+    .face .content{font-size:1.35rem}
+    .flip-card{min-height:300px}
+    .stats{gap:8px}.stat .num{font-size:1.4rem}
+  }
+
+  /* Layar selesai */
+  .done-box{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:34px 22px;text-align:center}
+  .done-box .big{font-size:3rem;line-height:1}
+  .done-box h2{margin:12px 0 6px;font-size:1.4rem}
+  .done-box p{color:var(--muted);line-height:1.6;margin:0 0 20px}
+  .summary-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:22px}
+  .summary-grid .stat{box-shadow:none}
+  @media (min-width:560px){ .summary-grid{grid-template-columns:repeat(4,1fr)} }
+
+  /* Modal */
+  .modal-back{
+    position:fixed;inset:0;background:rgba(10,18,32,.55);display:flex;align-items:flex-end;justify-content:center;
+    z-index:50;padding:0;
+  }
+  @media (min-width:560px){ .modal-back{align-items:center;padding:20px} }
+  .modal{
+    background:var(--surface);width:100%;max-width:520px;border-radius:22px 22px 0 0;
+    padding:22px 20px calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    max-height:92dvh;overflow-y:auto;
+  }
+  @media (min-width:560px){ .modal{border-radius:22px;padding-bottom:22px} }
+  .modal h2{margin-bottom:16px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-weight:700;font-size:.9rem;margin-bottom:6px}
+  .field input,.field textarea{
+    width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface2);font-size:1rem;
+  }
+  .field textarea{min-height:96px;resize:vertical;line-height:1.5}
+  .modal-actions{display:flex;gap:8px;margin-top:18px}
+  .modal-actions .btn{flex:1}
+  .modal p{color:var(--muted);line-height:1.6}
+
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+    bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;font-size:.9rem;
+    transition:opacity .25s ease,transform .25s ease;z-index:60;max-width:92vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  footer{margin-top:34px;color:var(--muted);font-size:.82rem;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== Beranda: daftar deck ===== -->
+  <section id="view-home">
+    <h1>Deck Saya</h1>
+    <p class="sub">Flashcard dengan pengulangan berjarak ala Anki. Kartu yang sulit muncul lebih sering, yang sudah hafal muncul makin jarang.</p>
+
+    <div class="stats" aria-label="Statistik">
+      <div class="stat"><div class="num" id="stat-total">0</div><div class="lbl">Total Kartu</div></div>
+      <div class="stat"><div class="num" id="stat-due">0</div><div class="lbl">Jatuh Tempo Hari Ini</div></div>
+      <div class="stat"><div class="num" id="stat-today">0</div><div class="lbl">Ulasan Hari Ini</div></div>
+    </div>
+
+    <div class="toolbar">
+      <h2>Daftar Deck</h2>
+      <div class="group">
+        <button class="btn" id="btn-import" type="button">Impor JSON</button>
+        <button class="btn" id="btn-export-all" type="button">Ekspor Semua</button>
+        <button class="btn primary" id="btn-new-deck" type="button">+ Deck Baru</button>
+      </div>
+    </div>
+    <input type="file" id="file-import" accept=".json,application/json" class="hidden" aria-label="Pilih file JSON deck">
+    <div class="deck-list" id="deck-list"></div>
+    <footer>Data tersimpan otomatis di browser perangkat ini. Ekspor JSON secara berkala untuk cadangan atau pindah perangkat.</footer>
+  </section>
+
+  <!-- ===== Detail deck ===== -->
+  <section id="view-deck" class="hidden">
+    <button class="back-link" id="btn-back-home" type="button">&larr; Semua Deck</button>
+    <h1 id="deck-title"></h1>
+    <p class="sub" id="deck-subtitle"></p>
+    <div class="counts" id="deck-counts" style="margin-bottom:16px"></div>
+    <div class="toolbar">
+      <div class="group">
+        <button class="btn primary" id="btn-study" type="button">Belajar Sekarang</button>
+        <button class="btn" id="btn-add-card" type="button">+ Tambah Kartu</button>
+      </div>
+      <div class="group">
+        <button class="btn small" id="btn-export-deck" type="button">Ekspor</button>
+        <button class="btn small" id="btn-rename-deck" type="button">Ganti Nama</button>
+        <button class="btn small danger" id="btn-delete-deck" type="button">Hapus Deck</button>
+      </div>
+    </div>
+    <div class="search-row">
+      <input type="search" id="card-search" placeholder="Cari kartu (depan atau belakang)…" aria-label="Cari kartu">
+    </div>
+    <div class="card-list" id="card-list"></div>
+  </section>
+
+  <!-- ===== Mode belajar ===== -->
+  <section id="view-study" class="hidden">
+    <div class="study-head">
+      <span class="study-deck" id="study-deck-name"></span>
+      <button class="btn small" id="btn-quit-study" type="button">Keluar</button>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="progress-txt" id="progress-txt"></div>
+
+    <div class="flip-scene">
+      <div class="flip-card" id="flip-card" role="button" tabindex="0" aria-label="Kartu flashcard, klik untuk membalik">
+        <div class="face front-face">
+          <div class="side-lbl">Depan</div>
+          <div class="content" id="card-front"></div>
+          <div class="hint">Klik kartu atau tekan spasi untuk melihat jawaban</div>
+        </div>
+        <div class="face back-face">
+          <div class="side-lbl">Belakang</div>
+          <div class="content" id="card-back"></div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn primary show-btn" id="btn-show-answer" type="button">Tampilkan Jawaban</button>
+    <div class="ratings hidden" id="ratings">
+      <button class="rate again" type="button" data-grade="1">Lagi<span class="interval" id="int-1"></span></button>
+      <button class="rate hard" type="button" data-grade="2">Sulit<span class="interval" id="int-2"></span></button>
+      <button class="rate good" type="button" data-grade="3">Bagus<span class="interval" id="int-3"></span></button>
+      <button class="rate easy" type="button" data-grade="4">Mudah<span class="interval" id="int-4"></span></button>
+    </div>
+    <div class="keys-hint">Spasi = balik kartu &nbsp;•&nbsp; 1 Lagi &nbsp; 2 Sulit &nbsp; 3 Bagus &nbsp; 4 Mudah</div>
+  </section>
+
+  <!-- ===== Selesai ===== -->
+  <section id="view-done" class="hidden">
+    <div class="done-box">
+      <div class="big" aria-hidden="true">🎉</div>
+      <h2 id="done-title">Sesi Selesai!</h2>
+      <p id="done-text"></p>
+      <div class="summary-grid" id="summary-grid"></div>
+      <div class="modal-actions">
+        <button class="btn" id="btn-done-deck" type="button">Kembali ke Deck</button>
+        <button class="btn primary" id="btn-done-home" type="button">Semua Deck</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="modal-root"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ================= Data & penyimpanan ================= */
+var STORAGE_KEY = "hafalku-v1";
+
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,9); }
+function now(){ return Date.now(); }
+function endOfToday(){ var d=new Date(); d.setHours(23,59,59,999); return d.getTime(); }
+function todayKey(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+
+function newCard(front, back){
+  return { id:uid(), front:front, back:back, state:"new", interval:0, ease:2.5, reps:0, lapses:0, due:0, created:now() };
+}
+function newDeck(name, pairs){
+  return { id:uid(), name:name, created:now(), cards:(pairs||[]).map(function(p){ return newCard(p[0],p[1]); }) };
+}
+
+function seedData(){
+  var vocab = [
+    ["Apple","Apel"],["Book","Buku"],["Water","Air"],["House","Rumah"],["Friend","Teman"],
+    ["School","Sekolah"],["Morning","Pagi"],["Night","Malam"],["Happy","Senang / bahagia"],["Beautiful","Cantik / indah"],
+    ["Learn","Belajar"],["Read","Membaca"],["Write","Menulis"],["Speak","Berbicara"],["Listen","Mendengarkan"],
+    ["Travel","Bepergian / wisata"],["Mountain","Gunung"],["River","Sungai"],["Ocean","Samudra / lautan"],["Garden","Taman / kebun"],
+    ["Market","Pasar"],["Teacher","Guru"],["Student","Siswa / pelajar"],["Family","Keluarga"],["Love","Cinta / sayang"],
+    ["Dream","Mimpi / impian"],["Journey","Perjalanan"],["Knowledge","Pengetahuan / ilmu"],["Brave","Berani"],["Future","Masa depan"]
+  ];
+  var doa = [
+    ["Doa Sebelum Makan","بِسْمِ اللَّهِ وَعَلَى بَرَكَةِ اللَّهِ\n\nArtinya: Dengan nama Allah dan atas berkah Allah."],
+    ["Doa Sesudah Makan","الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مِنَ الْمُسْلِمِينَ\n\nArtinya: Segala puji bagi Allah yang telah memberi kami makan dan minum serta menjadikan kami termasuk orang-orang muslim."],
+    ["Doa Sebelum Tidur","بِاسْمِكَ اللَّهُمَّ أَحْيَا وَأَمُوتُ\n\nArtinya: Dengan nama-Mu ya Allah, aku hidup dan aku mati."],
+    ["Doa Bangun Tidur","الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ\n\nArtinya: Segala puji bagi Allah yang telah menghidupkan kami setelah mematikan kami, dan kepada-Nya kami dibangkitkan."],
+    ["Doa Masuk Kamar Mandi","اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْخُبُثِ وَالْخَبَائِثِ\n\nArtinya: Ya Allah, sesungguhnya aku berlindung kepada-Mu dari setan laki-laki dan setan perempuan."],
+    ["Doa Keluar Kamar Mandi","غُفْرَانَكَ الْحَمْدُ لِلَّهِ الَّذِي أَذْهَبَ عَنِّي الْأَذَى وَعَافَانِي\n\nArtinya: Aku memohon ampunan-Mu. Segala puji bagi Allah yang telah menghilangkan kotoran dariku dan menyehatkanku."],
+    ["Doa Masuk Masjid","اللَّهُمَّ افْتَحْ لِي أَبْوَابَ رَحْمَتِكَ\n\nArtinya: Ya Allah, bukakanlah untukku pintu-pintu rahmat-Mu."],
+    ["Doa Keluar Masjid","اللَّهُمَّ إِنِّي أَسْأَلُكَ مِنْ فَضْلِكَ\n\nArtinya: Ya Allah, sesungguhnya aku memohon kepada-Mu sebagian dari karunia-Mu."],
+    ["Doa Sebelum Belajar","رَبِّ زِدْنِي عِلْمًا وَارْزُقْنِي فَهْمًا\n\nArtinya: Ya Tuhanku, tambahkanlah ilmu kepadaku dan berilah aku pemahaman."],
+    ["Doa Naik Kendaraan","سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ\n\nArtinya: Mahasuci Allah yang telah menundukkan kendaraan ini untuk kami, padahal kami tidak mampu menguasainya, dan sesungguhnya kami akan kembali kepada Tuhan kami."],
+    ["Doa Bercermin","اللَّهُمَّ كَمَا حَسَّنْتَ خَلْقِي فَحَسِّنْ خُلُقِي\n\nArtinya: Ya Allah, sebagaimana Engkau telah memperindah rupaku, maka perindahlah akhlakku."],
+    ["Doa untuk Kedua Orang Tua","رَبِّ اغْفِرْ لِي وَلِوَالِدَيَّ وَارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا\n\nArtinya: Ya Tuhanku, ampunilah aku dan kedua orang tuaku, dan sayangilah mereka sebagaimana mereka menyayangiku di waktu kecil."]
+  ];
+  var capitals = [
+    ["Ibu kota Indonesia?","Jakarta"],["Ibu kota Malaysia?","Kuala Lumpur"],["Ibu kota Singapura?","Singapura"],
+    ["Ibu kota Thailand?","Bangkok"],["Ibu kota Vietnam?","Hanoi"],["Ibu kota Filipina?","Manila"],
+    ["Ibu kota Jepang?","Tokyo"],["Ibu kota Korea Selatan?","Seoul"],["Ibu kota Tiongkok?","Beijing"],
+    ["Ibu kota India?","New Delhi"],["Ibu kota Australia?","Canberra"],["Ibu kota Inggris?","London"],
+    ["Ibu kota Prancis?","Paris"],["Ibu kota Jerman?","Berlin"],["Ibu kota Italia?","Roma"],
+    ["Ibu kota Spanyol?","Madrid"],["Ibu kota Belanda?","Amsterdam"],["Ibu kota Mesir?","Kairo"],
+    ["Ibu kota Arab Saudi?","Riyadh"],["Ibu kota Amerika Serikat?","Washington, D.C."]
+  ];
+  return {
+    decks:[
+      newDeck("Kosakata Inggris Dasar", vocab),
+      newDeck("Doa Harian", doa),
+      newDeck("Ibu Kota Negara", capitals)
+    ],
+    reviewLog:{}
+  };
+}
+
+var data;
+function load(){
+  try{
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      var parsed = JSON.parse(raw);
+      if(parsed && Array.isArray(parsed.decks)){
+        data = parsed;
+        if(!data.reviewLog) data.reviewLog = {};
+        return;
+      }
+    }
+  }catch(e){ /* storage tidak tersedia / rusak: pakai data awal */ }
+  data = seedData();
+  save();
+}
+function save(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }catch(e){ /* abaikan */ }
+}
+
+/* ================= Algoritma SM-2 sederhana =================
+   grade: 1 Lagi, 2 Sulit, 3 Bagus, 4 Mudah.
+   Mengembalikan interval berikutnya dalam hari (pecahan untuk menit). */
+function nextInterval(card, grade){
+  if(grade === 1) return 10/1440; /* 10 menit */
+  if(card.state === "new" || card.state === "learning" || !card.interval){
+    if(grade === 2) return 1;
+    if(grade === 3) return 3;
+    return 7;
+  }
+  var base = card.interval;
+  var hard = Math.max(1, Math.round(base * 1.2));
+  var good = Math.max(hard + 1, Math.round(base * card.ease));
+  var easy = Math.max(good + 1, Math.round(base * card.ease * 1.3));
+  if(grade === 2) return hard;
+  if(grade === 3) return good;
+  return easy;
+}
+function formatInterval(days){
+  if(days < 1) return "<10 mnt";
+  if(days === 1) return "1 hari";
+  if(days < 30) return Math.round(days) + " hari";
+  if(days < 365){
+    var bln = days/30;
+    return (bln % 1 === 0 ? bln : bln.toFixed(1).replace(".",",")) + " bln";
+  }
+  var thn = days/365;
+  return (thn % 1 === 0 ? thn : thn.toFixed(1).replace(".",",")) + " thn";
+}
+function applyGrade(card, grade){
+  var interval = nextInterval(card, grade);
+  if(grade === 1){
+    if(card.state === "review") card.lapses++;
+    card.state = "learning";
+    card.ease = Math.max(1.3, card.ease - 0.2);
+  }else{
+    card.state = "review";
+    if(grade === 2) card.ease = Math.max(1.3, card.ease - 0.15);
+    if(grade === 4) card.ease = Math.min(3.0, card.ease + 0.15);
+  }
+  card.interval = interval;
+  card.reps++;
+  card.due = now() + interval * 86400000;
+  var k = todayKey();
+  data.reviewLog[k] = (data.reviewLog[k] || 0) + 1;
+  save();
+}
+
+/* ================= Hitungan ================= */
+function deckCounts(deck){
+  var eod = endOfToday(), c = { baru:0, belajar:0, ulasan:0, total:deck.cards.length };
+  deck.cards.forEach(function(card){
+    if(card.state === "new") c.baru++;
+    else if(card.state === "learning") c.belajar++;
+    else if(card.due <= eod) c.ulasan++;
+  });
+  return c;
+}
+function dueTodayTotal(){
+  var eod = endOfToday(), n = 0;
+  data.decks.forEach(function(deck){
+    deck.cards.forEach(function(card){
+      if(card.state !== "new" && card.due <= eod) n++;
+    });
+  });
+  return n;
+}
+function studyQueue(deck){
+  var eod = endOfToday();
+  var learning = [], review = [], fresh = [];
+  deck.cards.forEach(function(card){
+    if(card.state === "learning" && card.due <= eod) learning.push(card);
+    else if(card.state === "review" && card.due <= eod) review.push(card);
+    else if(card.state === "new") fresh.push(card);
+  });
+  /* acak kartu baru supaya tidak monoton */
+  for(var i = fresh.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = fresh[i]; fresh[i] = fresh[j]; fresh[j] = tmp;
+  }
+  return learning.concat(review, fresh);
+}
+
+/* ================= Util UI ================= */
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+/* Bungkus teks Arab dengan font Arab + arah RTL */
+function richText(s){
+  return esc(s).replace(/([\u0600-\u06FF][\u0600-\u06FF\s\u064B-\u0652]*)/g, '<span class="arabic" dir="rtl" lang="ar">$1</span>');
+}
+var toastTimer = null;
+function toast(msg){
+  var el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 2600);
+}
+function showView(name){
+  ["home","deck","study","done"].forEach(function(v){
+    $("view-" + v).classList.toggle("hidden", v !== name);
+  });
+  window.scrollTo(0,0);
+}
+function countsHTML(c){
+  return '<span class="chip new"><span class="dot"></span>Baru ' + c.baru + '</span>' +
+         '<span class="chip learn"><span class="dot"></span>Belajar ' + c.belajar + '</span>' +
+         '<span class="chip due"><span class="dot"></span>Ulasan ' + c.ulasan + '</span>';
+}
+function findDeck(id){
+  for(var i=0;i<data.decks.length;i++) if(data.decks[i].id === id) return data.decks[i];
+  return null;
+}
+
+/* ================= Beranda ================= */
+function renderHome(){
+  var total = 0;
+  data.decks.forEach(function(d){ total += d.cards.length; });
+  $("stat-total").textContent = total;
+  $("stat-due").textContent = dueTodayTotal();
+  $("stat-today").textContent = data.reviewLog[todayKey()] || 0;
+
+  var list = $("deck-list");
+  if(!data.decks.length){
+    list.innerHTML = '<div class="empty">Belum ada deck.<br>Buat deck pertamamu dengan tombol <b>+ Deck Baru</b>, atau impor dari file JSON.</div>';
+    return;
+  }
+  list.innerHTML = data.decks.map(function(deck){
+    var c = deckCounts(deck);
+    var siap = c.baru + c.belajar + c.ulasan;
+    return '<article class="deck">' +
+      '<div class="deck-top"><div>' +
+        '<div class="deck-name">' + esc(deck.name) + '</div>' +
+        '<div class="deck-total">' + c.total + ' kartu</div>' +
+      '</div></div>' +
+      '<div class="counts">' + countsHTML(c) + '</div>' +
+      '<div class="deck-actions">' +
+        '<button class="btn primary" type="button" data-act="study" data-id="' + deck.id + '"' + (siap ? "" : " disabled") + '>' +
+          (siap ? "Belajar (" + siap + ")" : "Sudah beres hari ini") + '</button>' +
+        '<button class="btn" type="button" data-act="open" data-id="' + deck.id + '">Lihat Kartu</button>' +
+      '</div>' +
+    '</article>';
+  }).join("");
+}
+$("deck-list").addEventListener("click", function(e){
+  var btn = e.target.closest("[data-act]");
+  if(!btn) return;
+  var deck = findDeck(btn.getAttribute("data-id"));
+  if(!deck) return;
+  if(btn.getAttribute("data-act") === "study") startStudy(deck);
+  else openDeck(deck.id);
+});
+
+/* ================= Detail deck ================= */
+var currentDeckId = null;
+function openDeck(id){
+  currentDeckId = id;
+  $("card-search").value = "";
+  renderDeck();
+  showView("deck");
+}
+function dueLabel(card){
+  if(card.state === "new") return "belum pernah dipelajari";
+  var diff = card.due - now();
+  if(diff <= 0) return "jatuh tempo sekarang";
+  var hari = diff / 86400000;
+  if(hari < 1){
+    var mnt = Math.max(1, Math.round(diff / 60000));
+    return "jatuh tempo " + mnt + " mnt lagi";
+  }
+  var d = new Date(card.due);
+  return "jatuh tempo " + d.toLocaleDateString("id-ID", {day:"numeric", month:"short", year:"numeric"});
+}
+function stateBadge(card){
+  if(card.state === "new") return '<span class="badge new">Baru</span>';
+  if(card.state === "learning") return '<span class="badge learning">Belajar</span>';
+  return '<span class="badge review">Ulasan</span>';
+}
+function renderDeck(){
+  var deck = findDeck(currentDeckId);
+  if(!deck){ renderHome(); showView("home"); return; }
+  var c = deckCounts(deck);
+  $("deck-title").textContent = deck.name;
+  $("deck-subtitle").textContent = c.total + " kartu di deck ini.";
+  $("deck-counts").innerHTML = countsHTML(c);
+  var siap = c.baru + c.belajar + c.ulasan;
+  var btn = $("btn-study");
+  btn.disabled = !siap;
+  btn.textContent = siap ? "Belajar Sekarang (" + siap + ")" : "Sudah beres hari ini";
+  renderCardList();
+}
+function renderCardList(){
+  var deck = findDeck(currentDeckId);
+  if(!deck) return;
+  var q = $("card-search").value.trim().toLowerCase();
+  var cards = deck.cards.filter(function(card){
+    if(!q) return true;
+    return card.front.toLowerCase().indexOf(q) !== -1 || card.back.toLowerCase().indexOf(q) !== -1;
+  });
+  var list = $("card-list");
+  if(!deck.cards.length){
+    list.innerHTML = '<div class="empty">Deck ini masih kosong.<br>Tambahkan kartu pertamamu dengan tombol <b>+ Tambah Kartu</b>.</div>';
+    return;
+  }
+  if(!cards.length){
+    list.innerHTML = '<div class="empty">Tidak ada kartu yang cocok dengan pencarian “' + esc($("card-search").value.trim()) + '”.</div>';
+    return;
+  }
+  list.innerHTML = cards.map(function(card){
+    return '<div class="card-row">' +
+      '<div class="texts">' +
+        '<div class="front">' + richText(card.front) + '</div>' +
+        '<div class="back">' + richText(card.back) + '</div>' +
+        '<div class="meta">' + stateBadge(card) + '<span class="due-txt">' + esc(dueLabel(card)) + '</span></div>' +
+      '</div>' +
+      '<div class="row-actions">' +
+        '<button class="icon-btn" type="button" data-edit="' + card.id + '">Edit</button>' +
+        '<button class="icon-btn del" type="button" data-del="' + card.id + '">Hapus</button>' +
+      '</div>' +
+    '</div>';
+  }).join("");
+}
+$("card-search").addEventListener("input", renderCardList);
+$("card-list").addEventListener("click", function(e){
+  var deck = findDeck(currentDeckId);
+  if(!deck) return;
+  var editBtn = e.target.closest("[data-edit]");
+  var delBtn = e.target.closest("[data-del]");
+  if(editBtn){
+    var card = deck.cards.filter(function(c){ return c.id === editBtn.getAttribute("data-edit"); })[0];
+    if(card) cardForm(deck, card);
+  }else if(delBtn){
+    var target = deck.cards.filter(function(c){ return c.id === delBtn.getAttribute("data-del"); })[0];
+    if(!target) return;
+    confirmModal("Hapus kartu ini?",
+      "Kartu “" + target.front.slice(0, 80) + "” akan dihapus permanen dari deck " + deck.name + ".",
+      "Hapus Kartu", function(){
+        deck.cards = deck.cards.filter(function(c){ return c.id !== target.id; });
+        save(); renderDeck(); toast("Kartu dihapus.");
+      });
+  }
+});
+$("btn-back-home").addEventListener("click", function(){ renderHome(); showView("home"); });
+$("btn-study").addEventListener("click", function(){
+  var deck = findDeck(currentDeckId);
+  if(deck) startStudy(deck);
+});
+$("btn-add-card").addEventListener("click", function(){
+  var deck = findDeck(currentDeckId);
+  if(deck) cardForm(deck, null);
+});
+$("btn-rename-deck").addEventListener("click", function(){
+  var deck = findDeck(currentDeckId);
+  if(deck) deckForm(deck);
+});
+$("btn-delete-deck").addEventListener("click", function(){
+  var deck = findDeck(currentDeckId);
+  if(!deck) return;
+  confirmModal("Hapus deck “" + deck.name + "”?",
+    "Deck ini beserta " + deck.cards.length + " kartunya akan dihapus permanen. Ekspor dulu kalau masih ingin menyimpannya.",
+    "Hapus Deck", function(){
+      data.decks = data.decks.filter(function(d){ return d.id !== deck.id; });
+      save(); renderHome(); showView("home"); toast("Deck dihapus.");
+    });
+});
+$("btn-export-deck").addEventListener("click", function(){
+  var deck = findDeck(currentDeckId);
+  if(deck) downloadJSON({ app:"HafalKu", version:1, exportedAt:new Date().toISOString(), decks:[deck] }, slug(deck.name) + ".json");
+});
+
+/* ================= Modal & formulir ================= */
+function closeModal(){ $("modal-root").innerHTML = ""; }
+function openModal(html){
+  $("modal-root").innerHTML = '<div class="modal-back" id="modal-back"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
+  $("modal-back").addEventListener("click", function(e){ if(e.target === this) closeModal(); });
+}
+function confirmModal(title, text, okLabel, onOk){
+  openModal('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>' +
+    '<div class="modal-actions"><button class="btn" type="button" id="m-cancel">Batal</button>' +
+    '<button class="btn danger" type="button" id="m-ok">' + esc(okLabel) + '</button></div>');
+  $("m-cancel").addEventListener("click", closeModal);
+  $("m-ok").addEventListener("click", function(){ closeModal(); onOk(); });
+}
+function deckForm(deck){
+  var isNew = !deck;
+  openModal('<h2>' + (isNew ? "Deck Baru" : "Ganti Nama Deck") + '</h2>' +
+    '<div class="field"><label for="m-deck-name">Nama deck</label>' +
+    '<input id="m-deck-name" type="text" placeholder="Mis. Kosakata Jepang" value="' + esc(deck ? deck.name : "") + '"></div>' +
+    '<div class="modal-actions"><button class="btn" type="button" id="m-cancel">Batal</button>' +
+    '<button class="btn primary" type="button" id="m-ok">' + (isNew ? "Buat Deck" : "Simpan") + '</button></div>');
+  var input = $("m-deck-name");
+  input.focus();
+  function submit(){
+    var name = input.value.trim();
+    if(!name){ toast("Nama deck tidak boleh kosong."); input.focus(); return; }
+    if(isNew){
+      var created = newDeck(name, []);
+      data.decks.push(created);
+      save(); closeModal(); openDeck(created.id); toast("Deck “" + name + "” dibuat.");
+    }else{
+      deck.name = name;
+      save(); closeModal(); renderDeck(); toast("Nama deck disimpan.");
+    }
+  }
+  $("m-cancel").addEventListener("click", closeModal);
+  $("m-ok").addEventListener("click", submit);
+  input.addEventListener("keydown", function(e){ if(e.key === "Enter") submit(); });
+}
+function cardForm(deck, card){
+  var isNew = !card;
+  openModal('<h2>' + (isNew ? "Tambah Kartu" : "Edit Kartu") + '</h2>' +
+    '<div class="field"><label for="m-front">Sisi depan (pertanyaan)</label>' +
+    '<textarea id="m-front" placeholder="Mis. Ibu kota Jepang?">' + esc(card ? card.front : "") + '</textarea></div>' +
+    '<div class="field"><label for="m-back">Sisi belakang (jawaban)</label>' +
+    '<textarea id="m-back" placeholder="Mis. Tokyo">' + esc(card ? card.back : "") + '</textarea></div>' +
+    '<div class="modal-actions"><button class="btn" type="button" id="m-cancel">Batal</button>' +
+    '<button class="btn primary" type="button" id="m-ok">' + (isNew ? "Tambah Kartu" : "Simpan") + '</button></div>');
+  $("m-front").focus();
+  $("m-cancel").addEventListener("click", closeModal);
+  $("m-ok").addEventListener("click", function(){
+    var front = $("m-front").value.trim();
+    var back = $("m-back").value.trim();
+    if(!front || !back){ toast("Sisi depan dan belakang harus diisi."); return; }
+    if(isNew){
+      deck.cards.push(newCard(front, back));
+      toast("Kartu ditambahkan.");
+    }else{
+      card.front = front; card.back = back;
+      toast("Kartu disimpan.");
+    }
+    save(); closeModal(); renderDeck();
+  });
+}
+$("btn-new-deck").addEventListener("click", function(){ deckForm(null); });
+
+/* ================= Ekspor / impor ================= */
+function slug(name){
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "deck";
+}
+function downloadJSON(obj, filename){
+  var blob = new Blob([JSON.stringify(obj, null, 2)], {type:"application/json"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  toast("File " + filename + " diunduh.");
+}
+$("btn-export-all").addEventListener("click", function(){
+  if(!data.decks.length){ toast("Belum ada deck untuk diekspor."); return; }
+  downloadJSON({ app:"HafalKu", version:1, exportedAt:new Date().toISOString(), decks:data.decks }, "hafalku-semua-deck.json");
+});
+$("btn-import").addEventListener("click", function(){ $("file-import").click(); });
+$("file-import").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  this.value = "";
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var parsed = JSON.parse(String(reader.result));
+      var decksIn = null;
+      if(parsed && Array.isArray(parsed.decks)) decksIn = parsed.decks;
+      else if(Array.isArray(parsed)) decksIn = parsed;
+      else if(parsed && typeof parsed.name === "string" && Array.isArray(parsed.cards)) decksIn = [parsed];
+      if(!decksIn || !decksIn.length) throw new Error("format");
+      var addedDecks = 0, addedCards = 0;
+      decksIn.forEach(function(d){
+        if(!d || typeof d.name !== "string" || !Array.isArray(d.cards)) return;
+        var deck = { id:uid(), name:d.name, created:now(), cards:[] };
+        d.cards.forEach(function(c){
+          if(!c || typeof c.front !== "string" || typeof c.back !== "string") return;
+          var card = newCard(c.front, c.back);
+          if(c.state === "learning" || c.state === "review" || c.state === "new") card.state = c.state;
+          if(typeof c.interval === "number") card.interval = c.interval;
+          if(typeof c.ease === "number") card.ease = c.ease;
+          if(typeof c.reps === "number") card.reps = c.reps;
+          if(typeof c.lapses === "number") card.lapses = c.lapses;
+          if(typeof c.due === "number") card.due = c.due;
+          deck.cards.push(card);
+          addedCards++;
+        });
+        data.decks.push(deck);
+        addedDecks++;
+      });
+      if(!addedDecks) throw new Error("format");
+      save(); renderHome();
+      toast("Impor berhasil: " + addedDecks + " deck, " + addedCards + " kartu.");
+    }catch(e){
+      toast("File tidak valid. Pastikan file JSON hasil ekspor HafalKu.");
+    }
+  };
+  reader.readAsText(file);
+});
+
+/* ================= Mode belajar ================= */
+var session = null; /* {deck, queue:[], done, total, counts:{1..4}, flipped} */
+function startStudy(deck){
+  var queue = studyQueue(deck);
+  if(!queue.length){
+    toast("Tidak ada kartu yang jatuh tempo di deck ini. Kerja bagus!");
+    return;
+  }
+  currentDeckId = deck.id;
+  session = { deck:deck, queue:queue.slice(), done:0, total:queue.length, counts:{1:0,2:0,3:0,4:0}, flipped:false };
+  $("study-deck-name").textContent = deck.name;
+  showView("study");
+  renderStudyCard();
+}
+function currentCard(){ return session && session.queue.length ? session.queue[0] : null; }
+function renderStudyCard(){
+  var card = currentCard();
+  if(!card){ finishStudy(); return; }
+  session.flipped = false;
+  var flip = $("flip-card");
+  flip.classList.remove("flipped");
+  var front = $("card-front"), back = $("card-back");
+  front.innerHTML = richText(card.front);
+  back.innerHTML = richText(card.back);
+  front.classList.toggle("long", card.front.length > 90);
+  back.classList.toggle("long", card.back.length > 90);
+  $("btn-show-answer").classList.remove("hidden");
+  $("ratings").classList.add("hidden");
+  for(var g = 1; g <= 4; g++){
+    $("int-" + g).textContent = formatInterval(nextInterval(card, g));
+  }
+  var sisa = session.queue.length;
+  $("progress-txt").textContent = "Sisa " + sisa + " kartu • Selesai " + session.done + " dari " + session.total;
+  $("progress-fill").style.width = (session.total ? Math.round(session.done / session.total * 100) : 0) + "%";
+}
+function flipCard(){
+  if(!session || session.flipped) return;
+  session.flipped = true;
+  $("flip-card").classList.add("flipped");
+  $("btn-show-answer").classList.add("hidden");
+  $("ratings").classList.remove("hidden");
+}
+function rate(grade){
+  var card = currentCard();
+  if(!card || !session.flipped) return;
+  applyGrade(card, grade);
+  session.counts[grade]++;
+  session.queue.shift();
+  if(grade === 1){
+    /* kartu "Lagi" muncul lagi di sesi yang sama */
+    var pos = Math.min(2, session.queue.length);
+    session.queue.splice(pos, 0, card);
+    session.total++;
+  }else{
+    session.done++;
+  }
+  renderStudyCard();
+}
+function finishStudy(){
+  var c = session.counts;
+  var totalNilai = c[1] + c[2] + c[3] + c[4];
+  var ingat = totalNilai ? Math.round((totalNilai - c[1]) / totalNilai * 100) : 100;
+  $("done-title").textContent = "Sesi Selesai!";
+  $("done-text").textContent = "Kamu menyelesaikan deck “" + session.deck.name + "” dengan " + totalNilai +
+    " penilaian. Kartu yang kamu ingat: " + ingat + "%. Kartu berikutnya akan muncul sesuai jadwal pengulangannya.";
+  $("summary-grid").innerHTML =
+    '<div class="stat"><div class="num">' + c[1] + '</div><div class="lbl">Lagi</div></div>' +
+    '<div class="stat"><div class="num">' + c[2] + '</div><div class="lbl">Sulit</div></div>' +
+    '<div class="stat"><div class="num">' + c[3] + '</div><div class="lbl">Bagus</div></div>' +
+    '<div class="stat"><div class="num">' + c[4] + '</div><div class="lbl">Mudah</div></div>';
+  showView("done");
+}
+$("flip-card").addEventListener("click", flipCard);
+$("btn-show-answer").addEventListener("click", flipCard);
+$("ratings").addEventListener("click", function(e){
+  var btn = e.target.closest("[data-grade]");
+  if(btn) rate(parseInt(btn.getAttribute("data-grade"), 10));
+});
+$("btn-quit-study").addEventListener("click", function(){
+  session = null;
+  renderDeck(); showView("deck");
+});
+$("btn-done-deck").addEventListener("click", function(){ session = null; renderDeck(); showView("deck"); });
+$("btn-done-home").addEventListener("click", function(){ session = null; renderHome(); showView("home"); });
+
+document.addEventListener("keydown", function(e){
+  if($("view-study").classList.contains("hidden")) return;
+  if($("modal-root").innerHTML) return;
+  var tag = (e.target && e.target.tagName) || "";
+  if(tag === "INPUT" || tag === "TEXTAREA") return;
+  if(e.code === "Space" || e.key === " "){
+    e.preventDefault();
+    flipCard();
+  }else if(session && session.flipped && ["1","2","3","4"].indexOf(e.key) !== -1){
+    rate(parseInt(e.key, 10));
+  }
+});
+
+/* ================= Mulai ================= */
+load();
+renderHome();
+showView("home");
+</script>
+</body>
+</html>
