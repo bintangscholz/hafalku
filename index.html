@@ -472,7 +472,12 @@ function studyQueue(deck){
     var j = Math.floor(Math.random() * (i + 1));
     var tmp = fresh[i]; fresh[i] = fresh[j]; fresh[j] = tmp;
   }
-  return learning.concat(review, fresh);
+  var seen={}, queue=[];
+  learning.concat(review, fresh).forEach(function(card){
+    var key=card.front.trim().toLowerCase();
+    if(seen[key]) return; seen[key]=1; queue.push(card);
+  });
+  return queue;
 }
 
 /* ================= Util UI ================= */
@@ -800,7 +805,7 @@ function startStudy(deck){
     return;
   }
   currentDeckId = deck.id;
-  session = { deck:deck, queue:queue.slice(), done:0, total:queue.length, counts:{1:0,2:0,3:0,4:0}, flipped:false };
+  session = { deck:deck, queue:queue.slice(), done:0, total:queue.length, counts:{1:0,2:0,3:0,4:0}, flipped:false, againSeen:{} };
   $("study-deck-name").textContent = deck.name;
   showView("study");
   renderStudyCard();
@@ -839,10 +844,10 @@ function rate(grade){
   applyGrade(card, grade);
   session.counts[grade]++;
   session.queue.shift();
-  if(grade === 1){
-    /* kartu "Lagi" muncul lagi di sesi yang sama */
-    var pos = Math.min(2, session.queue.length);
-    session.queue.splice(pos, 0, card);
+  if(grade === 1 && !session.againSeen[card.id] && session.queue.length){
+    /* kartu "Lagi" muncul sekali lagi di paling akhir sesi, tidak berulang terus */
+    session.againSeen[card.id]=1;
+    session.queue.push(card);
     session.total++;
   }else{
     session.done++;
