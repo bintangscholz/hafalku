@@ -226,7 +226,7 @@
     <input type="file" id="file-import" accept=".json,application/json" class="hidden" aria-label="Pilih file JSON deck">
     <div class="deck" style="margin-bottom:14px">
       <div class="deck-name">Tambah Kosakata Inggris dari API</div>
-      <div class="deck-total">Ambil kata bahasa Inggris per topik dari Datamuse, artinya dari Wiktionary bahasa Indonesia, lalu otomatis jadi deck kartu baru. Gratis, tanpa daftar.</div>
+      <div class="deck-total">Ambil kata bahasa Inggris per topik dari Datamuse, artinya diterjemahkan ke bahasa Indonesia, lalu otomatis jadi deck kartu baru. Gratis, tanpa daftar.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <select id="api-topic" aria-label="Topik kosakata" style="flex:1;min-width:150px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface2)">
           <option value="daily life">Kehidupan sehari hari</option><option value="travel">Perjalanan</option><option value="work">Pekerjaan</option><option value="school">Sekolah</option><option value="food">Makanan</option><option value="nature">Alam</option><option value="technology">Teknologi</option><option value="feelings">Perasaan</option><option value="business">Bisnis</option><option value="health">Kesehatan</option>
@@ -902,24 +902,26 @@ async function ambilKosakataAPI(){
   var amount=parseInt($("api-amount").value,10);
   btn.disabled=true; status.textContent="Mengambil kata topik "+topicLabel+" dari API...";
   try{
-    var r=await fetch("https://api.datamuse.com/words?rel_trg="+encodeURIComponent(topic)+"&max="+(amount*4));
+    var r=await fetch("https://api.datamuse.com/words?rel_trg="+encodeURIComponent(topic)+"&md=d&max="+(amount*3));
     if(!r.ok) throw new Error("Datamuse "+r.status);
-    var words=(await r.json()).map(function(x){return x.word}).filter(function(w){return /^[a-z][a-z-]{2,}$/.test(w)});
+    var items=(await r.json()).filter(function(x){return /^[a-z][a-z-]{2,}$/.test(x.word)});
     var existing={}; data.decks.forEach(function(d){d.cards.forEach(function(c){existing[c.front.toLowerCase()]=1})});
-    words=words.filter(function(w){return !existing[w]});
+    items=items.filter(function(x){return !existing[x.word]}).slice(0,amount);
     var pairs=[];
-    for(var i=0;i<words.length && pairs.length<amount;i+=40){
-      var batch=words.slice(i,i+40);
-      status.textContent="Mencari arti bahasa Indonesia... "+pairs.length+" dari "+amount+" kata";
-      var u="https://id.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&format=json&origin=*&titles="+encodeURIComponent(batch.join("|"));
-      var rr=await fetch(u); if(!rr.ok) continue;
-      var pages=(await rr.json()).query.pages;
-      Object.keys(pages).forEach(function(k){
-        var pg=pages[k]; if(!pg.extract) return;
-        var lines=pg.extract.split("\n").map(function(s){return s.trim()}).filter(function(s){return s && s.indexOf("==")!==0});
-        var arti=lines[0]; if(!arti || arti.length>120) return;
-        if(pairs.length<amount) pairs.push([pg.title.charAt(0).toUpperCase()+pg.title.slice(1), arti]);
-      });
+    for(var i=0;i<items.length;i+=5){
+      var chunk=items.slice(i,i+5);
+      status.textContent="Mencari arti bahasa Indonesia... "+pairs.length+" dari "+items.length+" kata";
+      var got=await Promise.all(chunk.map(async function(x){
+        var arti="";
+        try{
+          var tr=await fetch("https://api.mymemory.translated.net/get?q="+encodeURIComponent(x.word)+"&langpair=en|id");
+          var tj=await tr.json(); arti=(tj.responseData&&tj.responseData.translatedText)||"";
+          if(/MYMEMORY WARNING|INVALID|QUERY LENGTH/i.test(arti)) arti="";
+        }catch(e){}
+        if(!arti && x.defs && x.defs.length) arti=x.defs[0].replace(/^[a-z]+\t/,"");
+        return arti?[x.word.charAt(0).toUpperCase()+x.word.slice(1),arti]:null;
+      }));
+      got.forEach(function(pr){if(pr)pairs.push(pr)});
     }
     if(!pairs.length) throw new Error("Tidak ada kata ber-arti Indonesia yang ditemukan, coba topik lain.");
     var deckName="Kosakata Inggris: "+topicLabel;
