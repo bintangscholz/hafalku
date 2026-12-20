@@ -225,8 +225,7 @@
     </div>
     <input type="file" id="file-import" accept=".json,application/json" class="hidden" aria-label="Pilih file JSON deck">
     <div class="deck" style="margin-bottom:14px">
-      <div class="deck-name">Tambah Kosakata Inggris dari API</div>
-      <div class="deck-total">Ambil kata bahasa Inggris per topik dari Datamuse, artinya diterjemahkan ke bahasa Indonesia, lalu otomatis jadi deck kartu baru. Gratis, tanpa daftar.</div>
+      <div class="deck-name">Kosakata Inggris</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
         <select id="api-topic" aria-label="Topik kosakata" style="flex:1;min-width:150px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface2)">
           <option value="daily life">Kehidupan sehari hari</option><option value="travel">Perjalanan</option><option value="work">Pekerjaan</option><option value="school">Sekolah</option><option value="food">Makanan</option><option value="nature">Alam</option><option value="technology">Teknologi</option><option value="feelings">Perasaan</option><option value="business">Bisnis</option><option value="health">Kesehatan</option>
@@ -930,7 +929,7 @@ async function ambilKosakataAPI(){
     pairs.forEach(function(pr){ deck.cards.push(newCard(pr[0],pr[1])); });
     save(); renderHome();
     status.textContent="Beres. "+pairs.length+" kata baru masuk ke deck "+deckName+". Tinggal klik Belajar Sekarang di deck itu.";
-  }catch(e){ status.textContent="Gagal mengambil dari API: "+e.message+" Cek koneksi lalu coba lagi ya."; }
+  }catch(e){ status.textContent="Gagal mengambil kata: "+e.message+" Cek koneksi lalu coba lagi ya."; }
   btn.disabled=false;
 }
 $("btn-api-vocab").addEventListener("click", ambilKosakataAPI);
